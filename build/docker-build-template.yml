@@ -1,0 +1,38 @@
+parameters:
+  - name: acrName                 
+    type: string
+
+  - name: imageName              
+    type: string
+
+  - name: dockerfile
+    type: string
+    default: 'Dockerfile'
+
+  - name: buildContext
+    type: string
+    default: '.'
+
+  - name: containerRegistryServiceConnection
+    type: string                  
+
+stages:
+  - stage: Build
+    displayName: 'Build Docker Image'
+    jobs:
+      - job: BuildAndPush
+        displayName: 'Build and Push Image to ACR'
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: Docker@2
+            displayName: 'Build and Push Image'
+            inputs:
+              command: buildAndPush              
+              repository:  ${{ parameters.imageName }}
+              dockerfile: ${{ parameters.dockerfile }}
+              buildContext: ${{ parameters.buildContext }}
+              containerRegistry: ${{ parameters.containerRegistryServiceConnection }}
+              tags: |
+                $(Build.BuildId)
+                latest

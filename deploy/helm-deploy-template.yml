@@ -1,0 +1,84 @@
+parameters:
+  - name: stageName
+    type: string                 
+
+  - name: azureSubscription
+    type: string                  
+
+  - name: variableGroup
+    type: string                  
+
+  - name: namespace
+    type: string   
+
+  - name: environment
+    type: string                
+
+  - name: releaseName
+    type: string
+
+  - name: chartPath
+    type: string
+    default: 'charts/telemetry-worker'   
+
+stages:
+  - stage: ${{ parameters.stageName }}
+    displayName: 'Deploy ${{ parameters.stageName }}'
+    dependsOn: Build             
+    variables:
+      - group: ${{ parameters.variableGroup }}
+
+      
+      - name: BuildId
+        value: $(Build.BuildId)
+
+    jobs:
+      - deployment: DeployHelm
+        displayName: 'Helm Deploy ${{ parameters.stageName }}'
+        environment: ${{ parameters.environment }}
+        pool:
+          vmImage: 'ubuntu-latest'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: qetza.replacetokens.replacetokens-task.replacetokens@5
+                  displayName: 'Replace tokens in appsettings.json'
+                  inputs:
+                    targetFiles: 'src/appsettings.json'
+                    tokenPattern: custom
+                    tokenPrefix: '#{'
+                    tokenSuffix: '}#'
+                    verbosity: detailed
+
+                - script: |
+                    cp src/appsettings.json ${{ parameters.chartPath }}/appsettings.json
+                  displayName: 'Copiar appsettings.json tratado para o chart'
+
+                - task: qetza.replacetokens.replacetokens-task.replacetokens@5
+                  displayName: 'Replace tokens in values.yaml'
+                  inputs:
+                    rootDirectory: '$(System.DefaultWorkingDirectory)/${{ parameters.chartPath }}'
+                    targetFiles: 'values.yaml'
+                    tokenPattern: custom
+                    tokenPrefix: '#{'
+                    tokenSuffix: '}#'
+                    verbosity: detailed                               
+
+                - task: HelmDeploy@0
+                  displayName: 'Helm upgrade/install ${{ parameters.stageName }}'
+                  inputs:
+                    connectionType: 'Azure Resource Manager'
+                    azureSubscription: ${{ parameters.azureSubscription }}
+                    azureResourceGroup: '$(AKSResourceGroup)'
+                    kubernetesCluster: '$(AKSClusterName)'
+                    namespace: ${{ parameters.namespace }}
+                    command: upgrade
+                    chartType: filepath
+                    chartPath: ${{ parameters.chartPath }}
+                    releaseName: ${{ parameters.releaseName }}
+                    install: true
+                    waitForExecution: true
+                    valueFile: '${{ parameters.chartPath }}/values.yaml'
